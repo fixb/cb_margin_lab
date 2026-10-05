@@ -249,7 +249,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:13px}
     </div>
     <div class="note" id="tScen" style="margin-bottom:8px"></div>
     <div class="names-wrap tbl"><table id="tTbl"></table></div>
-    <p class="note" style="margin-top:8px">Marges en % de la MV, écarts en points. <strong>A → B</strong> : variation de marge implicite par ISIN entre les deux fichiers, ventilée en parité hedgée / non hedgée / prime (la somme fait le total). <strong>Chocs</strong> : appliqués au fichier B avec le scénario de la section Stress ; chaque colonne isole un choc seul, la colonne <em>Combiné</em> les applique ensemble (grille ×k incluse), l'écart avec la somme des chocs isolés est l'effet croisé. Ligne « Univers » pondérée MCap. Touchez une CB pour son historique sur tous les fichiers chargés.</p>
+    <p class="note" style="margin-top:8px">Marges en % de la MV, écarts en points. <strong>A → B</strong> : variation de marge implicite par ISIN entre les deux fichiers, ventilée en parité hedgée / non hedgée / prime (la somme fait le total). <strong>Chocs</strong> : appliqués au fichier B avec le scénario de la section Stress ; chaque colonne isole un choc seul, la colonne <em>Combiné</em> les applique ensemble (grille ×k incluse), l'écart avec la somme des chocs isolés est l'effet croisé. <strong>Montants</strong> : book = NAV × levier du fonds (section Stress), réparti au poids MCap du fichier B. <em>Δ marge $m</em> = Δ marge × position, <em>vente éq.</em> = ce montant ÷ marge B (CB à céder pour le financer ; négatif = capacité libérée). <em>Vente pro rata</em> : ventes forcées du book entier réparties au prorata (MV après choc). <em>Vente ligne</em> : la ligne seule avec sa part de NAV et son P&amp;L, MV − capital ÷ marge choquée ; la somme dépasse en général le pro rata car les lignes excédentaires ne compensent pas. Une vente de CB s'accompagne du rachat du short action. Ligne « Univers » pondérée MCap, montants sommés. Touchez une CB pour son historique sur tous les fichiers chargés.</p>
     <div id="tDetail" hidden style="margin-top:14px">
       <div class="row" style="justify-content:space-between"><h3 id="tDetTitle"></h3><button class="ghost" id="tDetClose">Fermer</button></div>
       <div class="grid2 wide" style="margin-top:8px">
@@ -451,7 +451,7 @@ function renderNames(){
 const MX_EQ=[-40,-30,-20,-10,0,10,20], MX_CR=[0,100,250,500,750,1000];
 const levTxt=b=>b.wiped?'NAV ≤ 0':fmt(b.lev,1)+'x';
 function renderStress(){
-  const s=sets[cur]; const prm=params(); const sc=scen(), L=fundLev();
+  const s=sets[cur]; const prm=params(); const sc=scen(), L=fundLev(), nav=navM();
   $('#shockV').textContent=(sc.e>0?'+':sc.e<0?'−':'')+fmt(Math.abs(100*sc.e),0)+' %';
   $('#cshockV').textContent='+'+fmt(1e4*sc.c,0)+' bp';
   $('#vshockV').textContent=(sc.v>0?'+':sc.v<0?'−':'')+fmt(Math.abs(100*sc.v),0)+' pt';
@@ -465,8 +465,8 @@ function renderStress(){
     tile('Perte de NAV',pct(b.navLoss,0),`à ${fmt(L,1)}x de levier`,true),
     tile('Levier effectif',levTxt(b),`vs ${fmt(L,1)}x avant choc`,true),
     tile('Levier max grille',fmt(S.lev,1)+'x',`vs ${fmt(B.lev,1)}x · marge ${pct(S.m,1)} vs ${pct(B.m,1)}`),
-    tile('Appel de marge',pct(b.call,0),'de la NAV initiale'),
-    tile('Ventes forcées',pct(b.sell,0),'du book, sans recapitalisation'),
+    tile('Appel de marge',pct(b.call,0),`de la NAV initiale · ${usd(b.call*nav)}`),
+    tile('Ventes forcées',pct(b.sell,0),`du book, sans recapitalisation · ${usd(b.sell*nav*L*b.g)} de CB`),
   ].join('');
   // actions × crédit matrix at current leverage, duration and grid
   const cell=(e,c)=>{ const bb=book(agg(compute(s.rows,prm,{...sc,e:e/100,c:c/1e4})),L);
@@ -477,8 +477,8 @@ function renderStress(){
   // by delta bucket
   const bo=['<30','30-60','60-80','>80'], gB=Object.fromEntries(groupBy(base,'bk').map(g=>[g.k,g]));
   const gS=groupBy(shocked,'bk').sort((x,y)=>bo.indexOf(x.k)-bo.indexOf(y.k));
-  $('#stressBk').innerHTML=`<table><thead><tr><th>Delta</th><th>Poids</th><th>P&amp;L</th><th>Marge avant</th><th>Marge après</th><th>Lev. max après</th><th>Lev. effectif</th><th>Appel</th></tr></thead><tbody>${gS.map(g=>{const bb=book(g,L), g0=gB[g.k];
-    return `<tr><td class="t">δ ${g.k}</td><td>${pct(g.mcap0/B.mcap,0)}</td><td>${pct(g.ret,1)}</td><td>${pct(g0.m,1)}</td><td>${pct(g.m,1)}</td><td>${levPill(g.lev)}</td><td>${levTxt(bb)}</td><td>${pct(bb.call,0)}</td></tr>`;}).join('')}</tbody></table>`;
+  $('#stressBk').innerHTML=`<table><thead><tr><th>Delta</th><th>Poids</th><th>P&amp;L</th><th>Marge avant</th><th>Marge après</th><th>Lev. max après</th><th>Lev. effectif</th><th title="Bucket pris isolément avec sa part de NAV">Appel</th><th title="Bucket pris isolément avec sa part de NAV">Vente $m</th></tr></thead><tbody>${gS.map(g=>{const bb=book(g,L), g0=gB[g.k];
+    return `<tr><td class="t">δ ${g.k}</td><td>${pct(g.mcap0/B.mcap,0)}</td><td>${pct(g.ret,1)}</td><td>${pct(g0.m,1)}</td><td>${pct(g.m,1)}</td><td>${levPill(g.lev)}</td><td>${levTxt(bb)}</td><td>${pct(bb.call,0)}</td><td>${fmt(bb.sell*nav*L*g.mcap0/B.mcap*bb.g,1)}</td></tr>`;}).join('')}</tbody></table>`;
 }
 // ---------- per-CB tracking: file A → file B, and shocks on B ----------
 let tSort='dAB', tDir=-1, tSel=null, tDates=null;
@@ -494,6 +494,17 @@ function trackSel(){
 function sensSrc(s){ const N=s.rows.length, cnt=j=>s.rows.filter(r=>Number.isFinite(r[j])).length;
   const one=(j,l)=>{ const n=cnt(j); return n===N?`${l} fichier`:n?`${l} fichier ${n}/${N}`:`${l} approché`; };
   return `sensibilités : ${one(12,'vega')}, ${one(13,'duration')}, ${one(14,'rho')}`; }
+const navM=()=>Math.max(0,+$('#pNav').value||0);
+// One line of a book of NAV×L $m spread by MCap (W = total MCap of B). b: line in B, s: same line shocked, bk: book() of the shocked portfolio.
+//   pos  position $m                  uAB  extra margin A→B on that position ($m)    vAB  CB to sell to fund it: uAB / marge B (− = capacity freed)
+//   pnl  hedged P&L of the shock      vPR  forced sale, pro rata of the whole book     vLn  forced sale with the line on its own: MV − (NAV share + P&L) / marge choquée
+//   nPR  nominal equivalent of vPR (MV / price × 100, $ equivalent)
+function lineUsd(b,s,dAB,W,nav,L,bk){
+  const pos=nav*L*b.mcap/W, mvS=pos*s.price/b.price, eq=pos/L+s.ret*pos;
+  const vPR=bk.sell*mvS, vLn=eq<=0?mvS:Math.min(mvS,Math.max(0,mvS-eq/s.m));
+  const uAB=dAB==null?null:dAB*pos;
+  return {pos,uAB,vAB:uAB==null?null:uAB/b.m,pnl:s.ret*pos,vPR,vLn,nPR:vPR/s.price*100};
+}
 function trackRows(){
   const [sA,sB]=trackSel(), prm=params(), sc=scen();
   const base={e:0,c:0,v:0,r:0,D:sc.D,T:sc.T,k:1};
@@ -507,16 +518,25 @@ function trackRows(){
     SHOCKS.forEach(([k])=>o['s'+k]=iso[k][i].m-b.m); return o; });
   byA.forEach(a=>out.push({issue:a.issue,isin:a.isin,region:a.region,sector:a.sector,st:'sortie',mcap:a.mcap,delta:a.delta,mA:a.m,mB:null,dAB:null,dh:null,du:null,dp:null,mS:null,dS:null,levB:null,levS:null,ret:null}));
   const gA=agg(A), gB=agg(B), gS=agg(S), W=gB.mcap, wavg=k=>B.reduce((t,r,i)=>t+(iso[k][i].m-r.m)*r.mcap,0)/W;
+  // $ amounts: book = NAV × fund leverage, spread over B's lines by MCap. See lineUsd().
+  const nav=navM(), L=fundLev(), bk=book(gS,L);
+  out.forEach(o=>{ const i=B.findIndex(r=>r.isin===o.isin); if(i>=0) Object.assign(o,lineUsd(B[i],S[i],o.dAB,W,nav,L,bk)); });
   const tot={issue:'Univers (pondéré MCap)',isin:'',region:'',sector:'',st:'',mcap:W,delta:100*gB.delta,mA:gA.m,mB:gB.m,dAB:gB.m-gA.m,dh:gB.mh-gA.mh,du:gB.mu-gA.mu,dp:gB.mp-gA.mp,mS:gS.m,dS:gS.m-gB.m,levB:gB.lev,levS:gS.lev,ret:gS.ret};
   SHOCKS.forEach(([k])=>tot['s'+k]=wavg(k));
-  return {sA,sB,sc,rows:out,tot};
+  ['pos','uAB','vAB','pnl','vPR','vLn','nPR'].forEach(k=>tot[k]=out.reduce((t,o)=>t+(o[k]||0),0));
+  return {sA,sB,sc,rows:out,tot,nav,L,bk};
 }
-const TCOLS=[['issue','Nom','t'],['region','Rég.','t'],['mcap','MCap $m'],['delta','δ'],['mA','Marge A'],['mB','Marge B'],['dAB','Δ A→B'],['dh','dont hedg.'],['du','dont non h.'],['dp','dont prime'],
-  ...SHOCKS.map(([k,l])=>['s'+k,l]),['dS','Combiné'],['mS','Marge choquée'],['levB','Lev. B'],['levS','Lev. choqué'],['ret','P&L choc']];
+const TCOLS=[['issue','Nom','t'],['region','Rég.','t'],['mcap','MCap $m'],['delta','δ'],['pos','Position $m'],
+  ['mA','Marge A'],['mB','Marge B'],['dAB','Δ A→B'],['dh','dont hedg.'],['du','dont non h.'],['dp','dont prime'],['uAB','Δ marge $m'],['vAB','Vente éq. $m'],
+  ...SHOCKS.map(([k,l])=>['s'+k,l]),['dS','Combiné'],['mS','Marge choquée'],['levB','Lev. B'],['levS','Lev. choqué'],['ret','P&L choc'],['pnl','P&L $m'],['vPR','Vente pro rata $m'],['vLn','Vente ligne $m']];
+const TGRP=[['',5],['Entre fichiers',8],['Chocs sur B (Δ marge en pts, montants en $m)',SHOCKS.length+8]];
+const TUSD={uAB:1,vAB:1,vPR:1,vLn:1,pnl:-1};   // $m columns; sign that reads as bad
 const TPTS=new Set(['dAB','dh','du','dp','se','sc','sv','sr','sk','dS']);
 function tCell(k,v){
   if(v==null||v==='') return k==='issue'||k==='region'?'':'–';
   if(k==='mcap') return fmt(v,0);
+  if(k==='pos') return fmt(v,2);
+  if(k in TUSD){ const t=(v>0.005&&k!=='vPR'&&k!=='vLn'?'+':'')+fmt(v,2); return Math.abs(v)<0.005?`<span class="note">0.00</span>`:`<span style="color:var(${v*TUSD[k]>0?'--bad':'--good'})">${t}</span>`; }
   if(k==='delta') return fmt(v,0);
   if(k==='levB'||k==='levS') return fmt(v,1)+'x';
   if(k==='ret') return pct(v,1);
@@ -528,7 +548,7 @@ function renderTrack(){
   if(!sets.length) return;
   const T=trackRows(), {sc}=T;
   const sg=(x,d,u)=>(x>0?'+':x<0?'−':'')+fmt(Math.abs(x),d)+u;
-  $('#tScen').innerHTML=`A = ${T.sA.date} · B = ${T.sB.date}${T.sA===T.sB?' <span class="warn">(même fichier : chargez-en un second pour la colonne A → B)</span>':''} · scénario : actions ${sg(100*sc.e,0,' %')}, crédit ${sg(1e4*sc.c,0,' bp')}, vol ${sg(100*sc.v,0,' pt')}, taux ${sg(1e4*sc.r,0,' bp')}, grille ×${fmt(sc.k,2)} · ${sensSrc(T.sB)}`;
+  $('#tScen').innerHTML=`A = ${T.sA.date} · B = ${T.sB.date}${T.sA===T.sB?' <span class="warn">(même fichier : chargez-en un second pour la colonne A → B)</span>':''} · scénario : actions ${sg(100*sc.e,0,' %')}, crédit ${sg(1e4*sc.c,0,' bp')}, vol ${sg(100*sc.v,0,' pt')}, taux ${sg(1e4*sc.r,0,' bp')}, grille ×${fmt(sc.k,2)} · ${sensSrc(T.sB)} · book ${usd(T.nav*T.L)} (NAV ${usd(T.nav)} × ${fmt(T.L,1)}x), ventes forcées ${usd(T.tot.vPR)} pro rata${T.bk.wiped?' <span class="warn">(NAV ≤ 0 : tout le book)</span>':''}`;
   const q=$('#tq').value.toLowerCase(), view=$('#tView').value;
   let rows=T.rows.filter(r=>!q||(r.issue+' '+r.isin+' '+r.sector+' '+r.region).toLowerCase().includes(q));
   const has=k=>r=>r[k]!=null;
@@ -539,7 +559,7 @@ function renderTrack(){
   const val=(r,k)=>r[k]==null?(tDir>0?Infinity:-Infinity):r[k];
   rows.sort((a,b)=>{ const x=val(a,tSort),y=val(b,tSort); return (typeof x==='string'?x.localeCompare(y):x-y)*tDir; });
   T.view=rows; renderTrack.last=T;
-  const grp=`<tr><th colspan="4"></th><th colspan="6" style="text-align:center;border-bottom:1px solid var(--line)">Entre fichiers</th><th colspan="${SHOCKS.length+5}" style="text-align:center;border-bottom:1px solid var(--line)">Chocs sur B (Δ marge, pts)</th><th></th></tr>`;
+  const grp=`<tr>${TGRP.map(([l,n])=>`<th colspan="${n}"${l?' style="text-align:center;border-bottom:1px solid var(--line)"':''}>${l}</th>`).join('')}</tr>`;
   const head=`<tr>${TCOLS.map(c=>`<th data-k="${c[0]}" class="${c[0]===tSort?'on':''}">${c[1]}${c[0]===tSort?(tDir>0?' ↑':' ↓'):''}</th>`).join('')}</tr>`;
   const tr=(r,cls='')=>`<tr class="${cls}" ${r.isin?`data-isin="${r.isin}" style="cursor:pointer"`:''}>${TCOLS.map(([k,,t])=>k==='issue'?`<td class="t" title="${r.isin}">${r.issue}${r.st?` <span class="pill ${r.st==='entrée'?'g':'b'}">${r.st}</span>`:''}</td>`:`<td${t?' class="t"':''}>${tCell(k,r[k])}</td>`).join('')}</tr>`;
   $('#tTbl').innerHTML=`<thead>${grp}${head}</thead><tbody>${tr(T.tot,'tot')}${rows.map(r=>tr(r,r.isin===tSel?'sel':'')).join('')}</tbody>`;
@@ -549,21 +569,23 @@ function renderTrack(){
 }
 function renderTrackDetail(){
   const box=$('#tDetail'); if(!tSel){ box.hidden=true; return; }
-  const prm=params(), sc=scen();
+  const prm=params(), sc=scen(), nav=navM(), L=fundLev();
   const pts=sets.map(s=>{ const i=s.rows.findIndex(r=>r[1]===tSel); if(i<0) return null;
-    const b=compute([s.rows[i]],prm)[0], x=compute([s.rows[i]],prm,sc)[0]; return {date:s.date,b,x}; }).filter(Boolean);
+    const B=compute(s.rows,prm), S=compute(s.rows,prm,sc), W=agg(B).mcap, bk=book(agg(S),L);
+    return {date:s.date,b:B[i],x:S[i],u:lineUsd(B[i],S[i],null,W,nav,L,bk)}; }).filter(Boolean);
   if(!pts.length){ box.hidden=true; return; }
   box.hidden=false;
   $('#tDetTitle').textContent=`${pts[pts.length-1].b.issue} · ${tSel} · ${pts.length} fichier${pts.length>1?'s':''}`;
-  $('#tDetTbl').innerHTML=`<table><thead><tr><th>Date</th><th>Prix</th><th>Parité</th><th>δ</th><th>Prime</th><th>Marge</th><th>Δ vs préc.</th><th>Marge choquée</th><th>Lev. max</th><th>Lev. choqué</th></tr></thead><tbody>${pts.map((p,i)=>`<tr><td class="t">${p.date}</td><td>${fmt(p.b.price,2)}</td><td>${fmt(p.b.parity,2)}</td><td>${fmt(p.b.delta,0)}</td><td>${fmt(p.b.prem,1)} %</td><td>${pct(p.b.m,1)}</td><td>${i?tCell('dAB',p.b.m-pts[i-1].b.m):'–'}</td><td>${pct(p.x.m,1)}</td><td>${fmt(p.b.lev,1)}x</td><td>${fmt(p.x.lev,1)}x</td></tr>`).join('')}</tbody></table>`;
+  $('#tDetTbl').innerHTML=`<table><thead><tr><th>Date</th><th>Prix</th><th>Parité</th><th>δ</th><th>Prime</th><th>Marge</th><th>Δ vs préc.</th><th>Marge choquée</th><th>Lev. max</th><th>Lev. choqué</th><th>Position $m</th><th>P&amp;L $m</th><th>Vente pro rata $m</th><th>Nominal éq. $m</th><th>Vente ligne $m</th></tr></thead><tbody>${pts.map((p,i)=>`<tr><td class="t">${p.date}</td><td>${fmt(p.b.price,2)}</td><td>${fmt(p.b.parity,2)}</td><td>${fmt(p.b.delta,0)}</td><td>${fmt(p.b.prem,1)} %</td><td>${pct(p.b.m,1)}</td><td>${i?tCell('dAB',p.b.m-pts[i-1].b.m):'–'}</td><td>${pct(p.x.m,1)}</td><td>${fmt(p.b.lev,1)}x</td><td>${fmt(p.x.lev,1)}x</td><td>${fmt(p.u.pos,2)}</td><td>${tCell('pnl',p.u.pnl)}</td><td>${tCell('vPR',p.u.vPR)}</td><td>${fmt(p.u.nPR,2)}</td><td>${tCell('vLn',p.u.vLn)}</td></tr>`).join('')}</tbody></table>`;
   if(pts.length>=2) lineChart($('#tDetChart'),pts,[{k:p=>100*p.b.m,label:'marge %',color:'var(--accent)'},{k:p=>100*p.x.m,label:'marge choquée %',color:'var(--prem)',right:true}],true);
   else $('#tDetChart').innerHTML=`<text x="260" y="110" text-anchor="middle">Un seul fichier contient cette CB</text>`;
 }
 function trackCsv(){
   const T=renderTrack.last; if(!T) return;
-  const cols=[['isin','ISIN'],['issue','Nom'],['region','Région'],['sector','Secteur'],['st','Statut'],['mcap','MCap $m'],['delta','Delta'],['mA','Marge A'],['mB','Marge B'],['dAB','dA->B'],['dh','dont hedg'],['du','dont non hedg'],['dp','dont prime'],...SHOCKS.map(([k,l])=>['s'+k,'choc '+l]),['dS','choc combiné'],['mS','Marge choquée'],['levB','Lev B'],['levS','Lev choqué'],['ret','P&L choc']];
+  const cols=[['isin','ISIN'],['issue','Nom'],['region','Région'],['sector','Secteur'],['st','Statut'],['mcap','MCap $m'],['delta','Delta'],['mA','Marge A'],['mB','Marge B'],['dAB','dA->B'],['dh','dont hedg'],['du','dont non hedg'],['dp','dont prime'],...SHOCKS.map(([k,l])=>['s'+k,'choc '+l]),['dS','choc combiné'],['mS','Marge choquée'],['levB','Lev B'],['levS','Lev choqué'],['ret','P&L choc'],
+    ['pos','Position $m'],['uAB','dMarge A->B $m'],['vAB','Vente equiv A->B $m'],['pnl','P&L choc $m'],['vPR','Vente pro rata $m'],['nPR','Nominal equiv pro rata $m'],['vLn','Vente ligne $m']];
   const esc=v=>v==null?'':typeof v==='number'?String(+v.toFixed(6)):/[",;\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
-  const csv=[`# A=${T.sA.date};B=${T.sB.date};scénario=${JSON.stringify(T.sc)}`,cols.map(c=>c[1]).join(';'),...[T.tot,...T.view].map(r=>cols.map(([k])=>esc(r[k])).join(';'))].join('\n');
+  const csv=[`# A=${T.sA.date};B=${T.sB.date};scénario=${JSON.stringify(T.sc)};NAV=${T.nav};levier=${T.L}`,cols.map(c=>c[1]).join(';'),...[T.tot,...T.view].map(r=>cols.map(([k])=>esc(r[k])).join(';'))].join('\n');
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'})); a.download=`cb_margin_track_${T.sA.date}_${T.sB.date}.csv`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 
