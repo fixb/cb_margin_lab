@@ -251,7 +251,7 @@ footer.method strong{color:var(--fg)}
         <span class="note" id="eCount"></span>
       </div>
       <div class="names-wrap tbl"><table id="erNames"></table></div>
-      <p class="note" style="margin-top:8px">Returns in % p.a. over cash, unlevered except “ROE”. “Total” adds the cash rate (total unlevered return); “ROE total” = cash + ER × leverage (equity assumed invested at cash). ROE = ER × min(target leverage, 3/15/30 grid max leverage). <span class="pill w">IV n/a</span>: implied vol missing from the file, the edge rests on the Theo price alone. <span class="pill b">vol 60</span>: FTSE input vol at its 60 cap, Theo fragile. Expiry taken at the put date when present. Full methodology in notes [6]–[10].</p>
+      <p class="note" style="margin-top:8px">Returns in % p.a. over cash, unlevered except “ROE”. “Total” adds the cash rate (total unlevered return); “ROE total” = cash + ER × leverage (equity assumed invested at cash). ROE = ER × min(target leverage, 3/15/30 grid max leverage). <span class="pill w">IV n/a</span>: implied vol missing from the file, the edge rests on the Theo price alone. <span class="pill b">vol 60</span>: FTSE input vol at its 60 cap, Theo fragile. Expiry taken at the put date when present. <strong>Worst of worst</strong>: each bond taken at its own worst realised-vol scenario (implied or FTSE input vol), at the current default loss and funding drag, then MCap-weighted; rich bonds lose most at FTSE input vol, cheap ones at implied. Full methodology in notes [6]–[10].</p>
     </div>
   </div>
 </section>
@@ -753,6 +753,8 @@ function renderER(){
   const U=erUni(all,ep.uni); ERROWS=U; const A=erAgg(U); ERTOT=all.reduce((t,r)=>t+r.mcap,0);
   const miss=ROWS.length-all.length, noIV=U.filter(r=>r.ivol==null).reduce((t,r)=>t+r.mcap,0)/A.mcap;
   const dollars=A.er*A.mcap; // $m p.a. over cash on CB MV
+  const w0=erCompute(ROWS,{...ep,x:0},s.date), w1=erCompute(ROWS,{...ep,x:1},s.date);
+  const WWU=erAgg(erUni(w0.map((r,i)=>r.er<=w1[i].er?r:w1[i]),ep.uni));
   $('#erTiles').innerHTML=[
     tile('Expected return total',pct(ep.cash+A.er,2),`unlevered · cash ${pct(ep.cash,2)} + ER ${pct(A.er,2)}`,true),
     tile('ROE total',pct(ep.cash+A.roe,1),`at ${fmt(A.L,1)}x · cash ${pct(ep.cash,2)} + ${pct(A.roe,1)}`,true),
@@ -762,10 +764,14 @@ function renderER(){
     tile('Vol edge p.a.',pct(A.ve,2),`cheapness ${pct(A.cheap,1)} over ${fmt(A.T,1)} yrs`),
     tile('ROE − cash',pct(A.roe,1),`effective leverage ${fmt(A.L,1)}x (target ${fmt(ep.cap,1)}x)`),
     tile('Weight with ER < 0',pct(A.neg,1),'value-destroying bonds'),
+    tile('Worst of worst total',pct(ep.cash+WWU.er,2),`each bond at its worst vol scenario · ROE total ${pct(ep.cash+WWU.roe,1)} · ER ${pct(WWU.er,2)}`),
     tile('Data quality',pct(noIV,1)+' IV n/a',miss?`${miss} bond(s) without spread/Theo/expiry excluded`:'all bonds computed'),
   ].join('');
   const scen=[0,0.5,1].map(x=>{ const r=erCompute(ROWS,{...ep,x},s.date); return {x,all:erAgg(r),ch:erAgg(r.filter(q=>q.cheap>0))}; });
-  $('#erScen').innerHTML=`<table><thead><tr><th>Realised vol</th><th>ER all</th><th>Total all</th><th>ROE total</th><th>ER cheap</th><th>Total cheap</th><th>ROE total</th></tr></thead><tbody>${scen.map(z=>`<tr><td class="t">${z.x===0?'= implied':z.x===1?'= FTSE input':'halfway'}</td><td>${sp(z.all.er)}</td><td>${sp(ep.cash+z.all.er)}</td><td>${sp(ep.cash+z.all.roe,1)}</td><td>${sp(z.ch.er)}</td><td>${sp(ep.cash+z.ch.er)}</td><td>${sp(ep.cash+z.ch.roe,1)}</td></tr>`).join('')}</tbody></table>`;
+  // Worst of worst: each bond at its own worst realised-vol scenario (ER is linear in x, so min of the two ends), then aggregated.
+  const r0=erCompute(ROWS,{...ep,x:0},s.date), r1=erCompute(ROWS,{...ep,x:1},s.date), rw=r0.map((r,i)=>r.er<=r1[i].er?r:r1[i]);
+  const WW={x:'ww',all:erAgg(rw),ch:erAgg(rw.filter(q=>q.cheap>0))}; scen.push(WW);
+  $('#erScen').innerHTML=`<table><thead><tr><th>Realised vol</th><th>ER all</th><th>Total all</th><th>ROE total</th><th>ER cheap</th><th>Total cheap</th><th>ROE total</th></tr></thead><tbody>${scen.map(z=>`<tr><td class="t">${z.x==='ww'?'<strong>Worst of worst</strong>':z.x===0?'= implied':z.x===1?'= FTSE input':'halfway'}</td><td>${sp(z.all.er)}</td><td>${sp(ep.cash+z.all.er)}</td><td>${sp(ep.cash+z.all.roe,1)}</td><td>${sp(z.ch.er)}</td><td>${sp(ep.cash+z.ch.er)}</td><td>${sp(ep.cash+z.ch.roe,1)}</td></tr>`).join('')}</tbody></table>`;
   const gb=(key,order)=>{ const g={}; U.forEach(r=>{(g[r[key]]??=[]).push(r)}); const a=Object.entries(g).map(([k,v])=>({k,...erAgg(v)})); return order?a.sort((x,y)=>order.indexOf(x.k)-order.indexOf(y.k)):a.sort((x,y)=>y.mcap-x.mcap); };
   $('#erRegion').innerHTML=erGroupTable(gb('region'),'Region');
   $('#erDelta').innerHTML=erGroupTable(gb('bk',['<30','30-60','60-80','>80']).map(g=>({...g,k:'δ '+g.k})),'Delta');
