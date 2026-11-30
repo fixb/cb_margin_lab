@@ -674,8 +674,13 @@ function trackCsv(){
     ['pos','Position $m'],['uAB','dMargin A->B $m'],['vAB','Equiv sale A->B $m'],['pnl','Shock P&L $m'],['vPR','Pro rata sale $m'],['nPR','Equiv nominal pro rata $m'],['vLn','Line sale $m']];
   const esc=v=>v==null?'':typeof v==='number'?String(+v.toFixed(6)):/[",;\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
   const csv=[`# A=${T.sA.date};B=${T.sB.date};scenario=${JSON.stringify(T.sc)};NAV=${T.nav};leverage=${T.L}`,cols.map(c=>c[1]).join(';'),...[T.tot,...T.view].map(r=>cols.map(([k])=>esc(r[k])).join(';'))].join('\n');
-  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'})); a.download=`cb_margin_track_${T.sA.date}_${T.sB.date}.csv`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  const filename=`cb_margin_track_${T.sA.date}_${T.sB.date}.csv`, blob=new Blob(['\ufeff'+csv],{type:'text/csv'});
+  // In a claude.ai artifact the viewer grants downloads through the platform; elsewhere (GitHub Pages, local file) a plain blob link.
+  if(DL){ DL.save({filename,data:blob}).catch(e=>{ $('#tScen').insertAdjacentHTML('beforeend',` · <span class="warn">CSV not saved (${String(e&&e.code||'unavailable').replace(/[<>&"']/g,'')})</span>`); }); return; }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=filename; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
+let DL=null;   // claude.ai downloads namespace, when the page runs as an artifact
+if(window.claude&&typeof window.claude.use==='function') window.claude.use('downloads').then(d=>{ DL=d; }).catch(()=>{});
 
 function renderTS(){
   const prm=params();
