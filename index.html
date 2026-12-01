@@ -233,10 +233,10 @@ footer.method strong{color:var(--fg)}
       <label class="f">Realised vol: implied → input <input type="range" id="eX" min="0" max="100" step="10" value="50"><span class="num" id="eXv"></span></label>
       <label class="f">Default loss <input type="number" id="eEL" value="25" step="5" min="0" max="100"><span class="note">% of spread</span></label>
       <label class="f">Funding drag <input type="number" id="eF" value="25" step="5" min="0" max="300"><span class="note">bp p.a. on CB MV</span></label>
-      <label class="f">USD cash rate <input type="number" id="eC" value="3.90" step="0.05" min="-1" max="15"><span class="note">% (SOFR ≈ 3.9%, Nov. 2026)</span></label>
       <label class="f">Target leverage <input type="number" id="eL" value="4" step="0.5" min="1" max="30"><span class="note">x, capped at grid max leverage</span></label>
       <label class="f">Universe <select id="eU"><option value="all">Whole index</option><option value="cheap">Cheap lines (Theo &gt; price)</option><option value="pos">ER &gt; 0</option></select></label>
     </div>
+    <div class="formula" id="erFormula" style="margin-top:12px"></div>
     <div id="erEmpty" class="note" hidden style="margin-top:12px"></div>
     <div id="erBody" style="margin-top:14px">
       <div class="tiles" id="erTiles"></div>
@@ -251,7 +251,7 @@ footer.method strong{color:var(--fg)}
         <span class="note" id="eCount"></span>
       </div>
       <div class="names-wrap tbl"><table id="erNames"></table></div>
-      <p class="note" style="margin-top:8px">Returns in % p.a. over cash, unlevered except “ROE”. “Total” adds the cash rate (total unlevered return); “ROE total” = cash + ER × leverage (equity assumed invested at cash). ROE = ER × min(target leverage, 3/15/30 grid max leverage). <span class="pill w">IV n/a</span>: implied vol missing from the file, the edge rests on the Theo price alone. <span class="pill b">vol 60</span>: FTSE input vol at its 60 cap, Theo fragile. Expiry taken at the put date when present. <strong>Worst of worst</strong>: each bond taken at its own worst realised-vol scenario (implied or FTSE input vol), at the current default loss and funding drag, then MCap-weighted; rich bonds lose most at FTSE input vol, cheap ones at implied. Full methodology in notes [6]–[10].</p>
+      <p class="note" style="margin-top:8px">All returns in % p.a. <strong>over cash</strong> (the arb is only paid on the excess over the funding rate), unlevered except “ROE”. ROE = ER × min(target leverage, 3/15/30 grid max leverage), also over cash. <span class="pill w">IV n/a</span>: implied vol missing from the file, the edge rests on the Theo price alone. <span class="pill b">vol 60</span>: FTSE input vol at its 60 cap, Theo fragile. Expiry taken at the put date when present. <strong>Worst of worst</strong>: each bond taken at its own worst realised-vol scenario (implied or FTSE input vol), at the current default loss and funding drag, then MCap-weighted; rich bonds lose most at FTSE input vol, cheap ones at implied. Full methodology in notes [6]–[10].</p>
     </div>
   </div>
 </section>
@@ -327,7 +327,7 @@ max leverage             ≈ 8.0x</div>
       <p>The PB funds up to half of its loans to hedge funds by re-pledging their securities to repo lenders (universal banks). Those lenders only see the long leg: a 0.9-delta CB on a theoretical hedge is almost riskless for the fund, but it is an equity for the repo lender. When Lehman failed, they sold the collateral and cut the lines; the arbitrageurs' “long-term” capital became overnight. This is Mitchell &amp; Pulvino's thesis.</p></div>
     <div class="panel"><h3>CB arb expected return</h3>
       <p>Long CB, continuous delta hedge, rates hedged, credit unhedged. Two sources of return over cash:</p>
-      <div class="formula">credit carry = CS × (P − δ·parity)/P × (1 − default loss)<br>vol edge     = x × (Theo − P)/P ÷ T<br>ER           = carry + vol edge − funding drag<br>ROE − cash   = ER × min(target L, max leverage)<br>Total        = cash + ER ; ROE total = cash + ER × L</div>
+      <div class="formula">credit carry = CS × (P − δ·parity)/P × (1 − default loss)<br>vol edge     = x × (Theo − P)/P ÷ T<br>ER           = carry + vol edge − funding drag<br>ROE          = ER × min(target L, max leverage)</div>
       <p>(P − δ·parity) is the non-equity share of the hedged CB, the part that carries the spread (Tsiveriotis-Fernandes logic). Theo − P ≈ vega × (input vol − implied vol) (correlation 0.99 on the 30/11 file): cheapness <em>is</em> the vol edge, monetised through gamma trading if realised vol reaches the FTSE input; x interpolates between realised vol = implied (x = 0) and = input (x = 1). See notes [6]–[10].</p></div>
     <div class="panel"><h3>Calculation conventions</h3>
       <p>Delta and parity are those of the FTSE file (theoretical delta, not the actual hedge ratio). Parity capped at price (negative premium → zero premium). Aggregates weighted by USD MCap. Bank convertible preferreds come out with a weakly meaningful parity. Dollar financing need = MV × HF share × margin.</p></div>
@@ -362,9 +362,9 @@ max leverage             ≈ 8.0x</div>
     <li><strong>Evolution over time.</strong> Each loaded file is computed independently with the current grid and stress scenario; no chaining or interpolation between dates.</li>
     <li><strong>Stress and tracking.</strong> MCap-weighted hedged book, short initial δ × parity, at the chosen fund leverage L = MV / NAV. Equity: parity × (1 + s), delta + gamma × s, CB price moved by the average of initial and shocked delta. Credit: −(1 − δ) × duration × Δspread × price. Vol: vega × Δσ (file vega, else parity × φ(N⁻¹(δ)) × √T). Rates: file rho rescaled to the post-shock bond share, else as credit. Price floored at 50% of the initial price; grid multiplied by k. Hedged P&amp;L = ΔP − δ₀ × Δparity. NAV after shock = 1/L + P&amp;L (per unit of initial MV); effective leverage = shocked MV / NAV; margin call = max(0, shocked margin × MV − NAV); forced sales = share of the book to sell to get back within margin without new capital. Per-CB tracking compares two files ISIN by ISIN and applies each shock in isolation and combined to file B; $ amounts spread the book (NAV × L) by file B MCap weight. Linear, no convexity, no cross-gamma beyond the gamma adjustment, no liquidity cost on forced sales.</li>
     <li><strong>Expected-return framework.</strong> Each bond is held long and continuously delta-hedged with the FTSE delta; interest-rate risk is assumed hedged; credit risk is left unhedged. Under these assumptions a hedged CB earns, over the cash rate: (a) the credit spread on the part of the bond that behaves like debt, and (b) the difference between realised and implied volatility, harvested through gamma trading. All figures are annualised, in % of CB market value, before fees.</li>
-    <li><strong>Credit carry.</strong> Credit carry = CS × (P − δ × parity) / P × (1 − L<sub>D</sub>), where CS is the FTSE credit spread (bp) and L<sub>D</sub> the share of the spread assumed lost to defaults (default 0%, i.e. gross spread). (P − δ × parity) / P, clipped to [0, 1], approximates the “cash-only” component of a Tsiveriotis-Fernandes decomposition: the share of the hedged position that is not offset by the stock short and therefore earns the risky rate. Index average on 30/11: ~63% debt share × 232 bp.</li>
+    <li><strong>Credit carry.</strong> Credit carry = CS × (P − δ × parity) / P × (1 − L<sub>D</sub>), where CS is the FTSE credit spread (bp) and L<sub>D</sub> the share of the spread assumed lost to defaults (default 25%). (P − δ × parity) / P, clipped to [0, 1], approximates the “cash-only” component of a Tsiveriotis-Fernandes decomposition: the share of the hedged position that is not offset by the stock short and therefore earns the risky rate. Index average on 30/11: ~63% debt share × 232 bp.</li>
     <li><strong>Vol edge.</strong> Cheapness = (Theo − P) / P, where Theo is the FTSE theoretical price at the FTSE input vol. On the 30/11 file, Theo − P is ~99% correlated with vega × (input vol − implied vol), so cheapness and vol edge are the same source of return and are counted once. If realised vol equals the input vol and the bond is held to expiry, gamma trading monetises the cheapness over the life of the option; it is spread linearly over T = years to put date (or maturity if no put), floored at 0.25 years. The slider x scales the edge linearly: x = 0 means realised vol = implied vol (no edge), x = 1 means realised vol = FTSE input vol. Rich bonds (Theo &lt; P) carry a negative edge.</li>
-    <li><strong>Net excess return, leverage and totals.</strong> ER = credit carry + x × vol edge − funding drag, where the funding drag (default 25 bp) covers the PB spread on the long CB and the haircut on the short rebate, as a flat bp p.a. on CB MV. Levered return over cash = ER × L, with L = min(target leverage, grid max leverage of that bond). Total unlevered return = cash + ER; total ROE = cash + ER × L, assuming the equity itself earns the cash rate (default 3.90%, ≈ 30-day average SOFR, Nov. 2026). ER in $ = ER × MV of the selected universe, over cash.</li>
+    <li><strong>Net excess return and leverage.</strong> ER = credit carry + x × vol edge − funding drag, where the funding drag (default 25 bp) covers the PB spread on the long CB and the haircut on the short rebate, as a flat bp p.a. on CB MV. Levered return over cash = ER × L, with L = min(target leverage, grid max leverage of that bond). All figures are shown over cash only: no cash rate is added back, since the strategy is only paid on the excess. ER in $ = ER × MV of the selected universe, over cash.</li>
     <li><strong>Universes and aggregation.</strong> “Whole index” buys every constituent, including rich and near-expiry high-delta bonds; “Cheap lines” keeps Theo &gt; P; “ER &gt; 0” keeps positive-ER bonds. All aggregates are MV-weighted. Bonds missing a credit spread, Theo price or expiry are excluded and counted in the data-quality tile.</li>
     <li><strong>Limitations.</strong> (i) The FTSE input vol is a model assumption, capped at 60 (about 28% of index weight sits at the cap on 30/11), and does not forecast realised vol; (ii) about 7% of weight has no implied vol in the file, so its edge rests on the Theo price alone, and these names dominate the top of the ER ranking; (iii) default losses, rehedging costs, bid-offer, stock borrow (zero in the file), dividend surprises, takeover protection, call risk and model risk on the FTSE pricer are not modelled; (iv) the linear spreading of cheapness over T ignores path dependence and the fact that cheapness can also close faster (or widen) through mark-to-market; (v) the grid is a proxy and PB margins are not static; (vi) leverage is applied uniformly up to each bond's grid maximum, without portfolio-level risk limits or concentration haircuts. Figures are indicative and are not a forecast of fund performance.</li>
   </ol>
@@ -720,14 +720,14 @@ function renderDates(){
 // ---------- expected return (CB arb on the whole index) ----------
 // See methodology notes [6]–[10]. All rates as decimals p.a. over cash unless stated.
 let erSortKey='er', erSortDir=-1;
-function erParams(){ return {x:+$('#eX').value/100, el:+$('#eEL').value/100, fund:+$('#eF').value/1e4, cap:+$('#eL').value, uni:$('#eU').value, cash:+$('#eC').value/100}; }
+function erParams(){ return {x:+$('#eX').value/100, el:+$('#eEL').value/100, fund:+$('#eF').value/1e4, cap:+$('#eL').value, uni:$('#eU').value}; }
 function erCompute(rows,ep,asof){
   const t0=Date.parse(asof);
   return rows.filter(r=>r.cs!=null&&r.theo!=null&&r.exp&&r.price>0&&!isNaN(Date.parse(r.exp))).map(r=>{
     const P=r.price, debt=Math.min(Math.max((P-r.d*r.parity)/P,0),1);
     const cc=r.cs/1e4*debt*(1-ep.el), cheap=(r.theo-P)/P, Tm=Math.max((Date.parse(r.exp)-t0)/(365.25*864e5),0.25);
     const ve=ep.x*cheap/Tm, er=cc+ve-ep.fund, L=Math.min(ep.cap,r.lev);
-    return {...r,debt,cc,cheap,Tm,ve,er,L,roe:er*L,tot:ep.cash+er,roet:ep.cash+er*L};
+    return {...r,debt,cc,cheap,Tm,ve,er,L,roe:er*L};
   });
 }
 function erUni(rows,uni){ return uni==='cheap'?rows.filter(r=>r.cheap>0):uni==='pos'?rows.filter(r=>r.er>0):rows; }
@@ -743,6 +743,7 @@ let ERROWS=[], ERTOT=1;
 function renderER(){
   const s=sets[cur]; if(!s) return; const ep=erParams();
   $('#eXv').textContent=ep.x===0?'= implied':ep.x===1?'= FTSE input':`${fmt(100*ep.x,0)}% of the way`;
+  $('#erFormula').innerHTML=`credit carry = CS × (P − δ·parity)/P × (1 − ${fmt(100*ep.el,0)}%)<br>vol edge     = ${fmt(ep.x,2)} × (Theo − P)/P ÷ T<br>ER           = carry + vol edge − ${fmt(1e4*ep.fund,0)} bp<br>ROE          = ER × min(${fmt(ep.cap,1)}x, grid max leverage)<br><span class="note">all over cash · x = 0 realised vol = implied, x = 1 realised vol = FTSE input · T = years to put/maturity, floor 0.25</span>`;
   const all=erCompute(ROWS,ep,s.date);
   if(all.length<ROWS.length*0.5){
     $('#erEmpty').hidden=false; $('#erBody').hidden=true;
@@ -756,22 +757,20 @@ function renderER(){
   const w0=erCompute(ROWS,{...ep,x:0},s.date), w1=erCompute(ROWS,{...ep,x:1},s.date);
   const WWU=erAgg(erUni(w0.map((r,i)=>r.er<=w1[i].er?r:w1[i]),ep.uni));
   $('#erTiles').innerHTML=[
-    tile('Expected return total',pct(ep.cash+A.er,2),`unlevered · cash ${pct(ep.cash,2)} + ER ${pct(A.er,2)}`,true),
-    tile('ROE total',pct(ep.cash+A.roe,1),`at ${fmt(A.L,1)}x · cash ${pct(ep.cash,2)} + ${pct(A.roe,1)}`,true),
-    tile('Total ER in $',usd(dollars)+' p.a.',`over cash, on ${usd(A.mcap)} of CB MV`),
-    tile('ER over cash',pct(A.er,2),`unlevered · ${A.n} bonds, ${pct(A.mcap/ERTOT,0)} of weight`),
-    tile('Credit carry',pct(A.cc,2),`spread ${fmt(A.cs,0)} bp × debt share ${pct(A.debt,0)}`),
-    tile('Vol edge p.a.',pct(A.ve,2),`cheapness ${pct(A.cheap,1)} over ${fmt(A.T,1)} yrs`),
-    tile('ROE − cash',pct(A.roe,1),`effective leverage ${fmt(A.L,1)}x (target ${fmt(ep.cap,1)}x)`),
+    tile('ER over cash',pct(A.er,2),`unlevered · carry ${pct(A.cc,2)} + vol edge ${pct(A.ve,2)} − funding ${pct(ep.fund,2)}`,true),
+    tile('ROE over cash',pct(A.roe,1),`ER × L · effective leverage ${fmt(A.L,1)}x (target ${fmt(ep.cap,1)}x)`,true),
+    tile('ER in $',usd(dollars)+' p.a.',`ER × MV = ${pct(A.er,2)} × ${usd(A.mcap)} · ${A.n} bonds, ${pct(A.mcap/ERTOT,0)} of weight`),
+    tile('Credit carry',pct(A.cc,2),`CS × debt share × (1 − ${fmt(100*ep.el,0)}%) · avg ${fmt(A.cs,0)} bp, debt share ${pct(A.debt,0)}`),
+    tile('Vol edge p.a.',pct(A.ve,2),`x × cheapness ÷ T · x = ${fmt(ep.x,2)}, cheapness ${pct(A.cheap,1)}, T ${fmt(A.T,1)} yrs`),
     tile('Weight with ER < 0',pct(A.neg,1),'value-destroying bonds'),
-    tile('Worst of worst total',pct(ep.cash+WWU.er,2),`each bond at its worst vol scenario · ROE total ${pct(ep.cash+WWU.roe,1)} · ER ${pct(WWU.er,2)}`),
+    tile('Worst of worst',pct(WWU.er,2),`ER over cash, each bond at its worst vol scenario · ROE ${pct(WWU.roe,1)}`),
     tile('Data quality',pct(noIV,1)+' IV n/a',miss?`${miss} bond(s) without spread/Theo/expiry excluded`:'all bonds computed'),
   ].join('');
   const scen=[0,0.5,1].map(x=>{ const r=erCompute(ROWS,{...ep,x},s.date); return {x,all:erAgg(r),ch:erAgg(r.filter(q=>q.cheap>0))}; });
   // Worst of worst: each bond at its own worst realised-vol scenario (ER is linear in x, so min of the two ends), then aggregated.
   const r0=erCompute(ROWS,{...ep,x:0},s.date), r1=erCompute(ROWS,{...ep,x:1},s.date), rw=r0.map((r,i)=>r.er<=r1[i].er?r:r1[i]);
   const WW={x:'ww',all:erAgg(rw),ch:erAgg(rw.filter(q=>q.cheap>0))}; scen.push(WW);
-  $('#erScen').innerHTML=`<table><thead><tr><th>Realised vol</th><th>ER all</th><th>Total all</th><th>ROE total</th><th>ER cheap</th><th>Total cheap</th><th>ROE total</th></tr></thead><tbody>${scen.map(z=>`<tr><td class="t">${z.x==='ww'?'<strong>Worst of worst</strong>':z.x===0?'= implied':z.x===1?'= FTSE input':'halfway'}</td><td>${sp(z.all.er)}</td><td>${sp(ep.cash+z.all.er)}</td><td>${sp(ep.cash+z.all.roe,1)}</td><td>${sp(z.ch.er)}</td><td>${sp(ep.cash+z.ch.er)}</td><td>${sp(ep.cash+z.ch.roe,1)}</td></tr>`).join('')}</tbody></table>`;
+  $('#erScen').innerHTML=`<table><thead><tr><th>Realised vol</th><th>ER all</th><th>ROE all</th><th>ER cheap</th><th>ROE cheap</th></tr></thead><tbody>${scen.map(z=>`<tr><td class="t">${z.x==='ww'?'<strong>Worst of worst</strong>':z.x===0?'= implied':z.x===1?'= FTSE input':'halfway'}</td><td>${sp(z.all.er)}</td><td>${sp(z.all.roe,1)}</td><td>${sp(z.ch.er)}</td><td>${sp(z.ch.roe,1)}</td></tr>`).join('')}</tbody></table>`;
   const gb=(key,order)=>{ const g={}; U.forEach(r=>{(g[r[key]]??=[]).push(r)}); const a=Object.entries(g).map(([k,v])=>({k,...erAgg(v)})); return order?a.sort((x,y)=>order.indexOf(x.k)-order.indexOf(y.k)):a.sort((x,y)=>y.mcap-x.mcap); };
   $('#erRegion').innerHTML=erGroupTable(gb('region'),'Region');
   $('#erDelta').innerHTML=erGroupTable(gb('bk',['<30','30-60','60-80','>80']).map(g=>({...g,k:'δ '+g.k})),'Delta');
@@ -779,14 +778,14 @@ function renderER(){
   fr.innerHTML='<option value="">All regions</option>'+regs.map(r=>`<option${r===cv?' selected':''}>${r}</option>`).join('');
   renderERNames();
 }
-const ECOLS=[['name','Name','t'],['region','Region','t'],['price','Price'],['delta','δ'],['cs','CS bp'],['debt','Debt share'],['ivol','IV'],['invol','Input vol'],['cheap','Cheap %'],['Tm','T yrs'],['cc','Carry'],['ve','Vol edge'],['er','ER'],['tot','Total'],['lev','Max lev.'],['roe','ROE'],['roet','ROE total'],['mcap','MCap $m']];
+const ECOLS=[['name','Name','t'],['region','Region','t'],['price','Price'],['delta','δ'],['cs','CS bp'],['debt','Debt share','','(P − δ·parity)/P, clipped to [0,1]'],['ivol','IV'],['invol','Input vol'],['cheap','Cheap %','','(Theo − P)/P'],['Tm','T yrs','','years to put/maturity, floor 0.25'],['cc','Carry','','CS × debt share × (1 − default loss)'],['ve','Vol edge','','x × cheapness ÷ T'],['er','ER','','carry + vol edge − funding drag, over cash'],['lev','Max lev.'],['roe','ROE','','ER × min(target, max leverage), over cash'],['mcap','MCap $m']];
 function renderERNames(){
   const q=$('#eQ').value.toLowerCase(), reg=$('#eReg').value;
   let rows=ERROWS.filter(r=>(!q||(r.name+' '+r.issue+' '+r.isin+' '+r.sector).toLowerCase().includes(q))&&(!reg||r.region===reg));
   rows.sort((a,b)=>{const x=a[erSortKey],y=b[erSortKey]; if(typeof x==='string') return x.localeCompare(y)*erSortDir; return ((x??-1e9)-(y??-1e9))*erSortDir;});
   $('#eCount').textContent=`${rows.length} bonds`;
   const flag=r=>(r.ivol==null?' <span class="pill w">IV n/a</span>':'')+(r.invol>=60?' <span class="pill b">vol 60</span>':'');
-  $('#erNames').innerHTML=`<thead><tr>${ECOLS.map(c=>`<th data-k="${c[0]}" class="${c[0]===erSortKey?'on':''}">${c[1]}${c[0]===erSortKey?(erSortDir>0?' ↑':' ↓'):''}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr class="${r.er<0?'lo':''}"><td class="t" title="${r.isin} · ${r.issue}">${r.name}${flag(r)}</td><td class="t">${r.region}</td><td>${fmt(r.price,2)}</td><td>${fmt(r.delta,0)}</td><td>${fmt(r.cs,0)}</td><td>${pct(r.debt,0)}</td><td>${r.ivol==null?'–':fmt(r.ivol,1)}</td><td>${fmt(r.invol,1)}</td><td>${fmt(100*r.cheap,2)}</td><td>${fmt(r.Tm,2)}</td><td>${fmt(100*r.cc,2)}</td><td>${fmt(100*r.ve,2)}</td><td>${sp(r.er)}</td><td>${sp(r.tot)}</td><td>${fmt(r.lev,1)}x</td><td>${sp(r.roe,1)}</td><td>${sp(r.roet,1)}</td><td>${fmt(r.mcap,0)}</td></tr>`).join('')}</tbody>`;
+  $('#erNames').innerHTML=`<thead><tr>${ECOLS.map(c=>`<th data-k="${c[0]}"${c[3]?` title="${c[3]}"`:''} class="${c[0]===erSortKey?'on':''}">${c[1]}${c[0]===erSortKey?(erSortDir>0?' ↑':' ↓'):''}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr class="${r.er<0?'lo':''}"><td class="t" title="${r.isin} · ${r.issue}">${r.name}${flag(r)}</td><td class="t">${r.region}</td><td>${fmt(r.price,2)}</td><td>${fmt(r.delta,0)}</td><td>${fmt(r.cs,0)}</td><td>${pct(r.debt,0)}</td><td>${r.ivol==null?'–':fmt(r.ivol,1)}</td><td>${fmt(r.invol,1)}</td><td>${fmt(100*r.cheap,2)}</td><td>${fmt(r.Tm,2)}</td><td>${fmt(100*r.cc,2)}</td><td>${fmt(100*r.ve,2)}</td><td>${sp(r.er)}</td><td>${fmt(r.lev,1)}x</td><td>${sp(r.roe,1)}</td><td>${fmt(r.mcap,0)}</td></tr>`).join('')}</tbody>`;
   $('#erNames').querySelectorAll('th').forEach(th=>th.onclick=()=>{const k=th.dataset.k; if(erSortKey===k) erSortDir*=-1; else {erSortKey=k; erSortDir=(k==='name'||k==='region')?1:-1;} renderERNames();});
 }
 
@@ -834,7 +833,7 @@ $('#tB').onchange=()=>{ tDates[1]=$('#tB').value; renderTrack(); };
 ['#tq','#tView'].forEach(x=>$(x).addEventListener('input',renderTrack));
 $('#tCsv').onclick=trackCsv;
 $('#tDetClose').onclick=()=>{ tSel=null; renderTrack(); };
-['#eX','#eEL','#eF','#eL','#eU','#eC'].forEach(s=>$(s).addEventListener('input',renderER));
+['#eX','#eEL','#eF','#eL','#eU'].forEach(s=>$(s).addEventListener('input',renderER));
 ['#eQ','#eReg'].forEach(s=>$(s).addEventListener('input',renderERNames));
 
 sets=load()||[SEED]; if(!sets.some(s=>s.date===SEED.date)) sets.push(SEED);
